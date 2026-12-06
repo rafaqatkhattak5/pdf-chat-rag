@@ -11,3 +11,13 @@ Upload any text-based PDF and ask questions about it. Answers come only from the
 
 ## Tech
 Python, FastAPI, ChromaDB, Gemini API, pypdf, HTML/CSS/JS (glass UI)
+
+## Run
+pip install -r requirements.txt
+export GEMINI_API_KEY="your-key"
+uvicorn app:app --reload
+
+Open http://127.0.0.1:8000 and upload a PDF.
+
+## Limits
+Works with text-based PDFs (not scanned images). Max file size 15 MB. One PDF at a time.
