@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat with your PDF</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;min-height:100dvh;color:#f8fafc;
+background:linear-gradient(135deg,#0f172a,#134e4a 55%,#7c2d12);overflow:hidden}
+.blob{position:fixed;border-radius:50%;filter:blur(80px);opacity:.4;z-index:0;animation:float 12s ease-in-out infinite}
+.b1{width:260px;height:260px;background:#10b981;top:-70px;right:-60px}
+.b2{width:280px;height:280px;background:#f97316;bottom:-80px;left:-80px;animation-delay:-6s}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-28px)}}
+.app{position:relative;z-index:1;max-width:760px;height:100dvh;margin:0 auto;display:flex;flex-direction:column;padding:12px;gap:10px}
+.glass{background:rgba(255,255,255,.1);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.18)}
+header{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px}
+.logo{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:23px;background:linear-gradient(135deg,#34d399,#fbbf24)}
+header h1{font-size:17px}header p{font-size:12px;opacity:.75}
+.up{margin-left:auto;padding:10px 14px;border-radius:14px;font-size:13px;font-weight:600;cursor:pointer;
+background:linear-gradient(135deg,#f97316,#ec4899);box-shadow:0 6px 18px rgba(249,115,22,.4);white-space:nowrap}
+.up input{display:none}
+#status{padding:9px 14px;border-radius:14px;font-size:13px;display:none}
+#chat{flex:1;overflow-y:auto;padding:6px 2px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:88%;padding:12px 16px;border-radius:20px;line-height:1.55;font-size:15px;animation:pop .3s ease}
+@keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.user{align-self:flex-end;background:linear-gradient(135deg,#10b981,#06b6d4);border-bottom-right-radius:6px;box-shadow:0 6px 20px rgba(16,185,129,.35)}
+.bot{align-self:flex-start;background:rgba(255,255,255,.12);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.18);border-bottom-left-radius:6px}
+.pages{margin-top:10px;padding-top:9px;border-top:1px dashed rgba(255,255,255,.25);font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pg{padding:3px 10px;border-radius:99px;background:#fbbf24;color:#1f2937;font-weight:700;font-size:11px}
+.typing span{display:inline-block;width:8px;height:8px;margin:0 2px;border-radius:50%;background:#fff;animation:bounce 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,80%,100%{opacity:.3;transform:scale(.7)}40%{opacity:1;transform:scale(1)}}
+form{display:flex;gap:10px;padding:10px;border-radius:22px;margin-bottom:env(safe-area-inset-bottom,0)}
+input#q{flex:1;background:transparent;border:none;outline:none;color:#fff;font-size:16px;padding:8px 10px}
+input#q::placeholder{color:rgba(255,255,255,.55)}
+button.send{width:48px;height:48px;border:none;border-radius:16px;cursor:pointer;font-size:20px;color:#fff;background:linear-gradient(135deg,#10b981,#06b6d4)}
+button.send:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div>
+<div class="app">
+  <header class="glass">
+    <div class="logo">📄</div>
+    <div><h1>Chat with your PDF</h1><p>Upload a PDF and ask questions</p></div>
+    <label class="up">⬆ Upload PDF<input type="file" id="file" accept="application/pdf"></label>
+  </header>
+  <div id="status" class="glass"></div>
+  <div id="chat">
+    <div class="msg bot">Assalam o Alaikum! 👋 Tap <b>Upload PDF</b> at the top, then ask me anything about it. I will tell you the page numbers too.</div>
+  </div>
+  <form id="form" class="glass">
+    <input id="q" placeholder="Upload a PDF first..." autocomplete="off" disabled>
+    <button class="send" id="btn" type="submit" disabled>➤</button>
+  </form>
+</div>
+<script>
+const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('q'),btn=document.getElementById('btn'),status=document.getElementById('status'),file=document.getElementById('file');
+function esc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function fmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/^\s*[\*\-]\s+/gm,'• ').replace(/\n/g,'<br>');}
+function add(html,cls){const d=document.createElement('div');d.className='msg '+cls;d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
+function setStatus(t){status.style.display='block';status.innerHTML=t;}
+
+file.addEventListener('change',async()=>{
+  const f=file.files[0];if(!f)return;
+  input.disabled=true;btn.disabled=true;
+  setStatus('⏳ Reading <b>'+esc(f.name)+'</b> ... please wait');
+  const buf=await f.arrayBuffer();const fd=new FormData();fd.append('file',new Blob([buf],{type:'application/pdf'}),f.name);
+  try{
+    const r=await fetch('/upload',{method:'POST',body:fd});
+    const d=await r.json();
+    if(!r.ok){setStatus('⚠️ '+esc(d.error||'Upload failed'));return;}
+    setStatus('✅ <b>'+esc(d.name)+'</b> ready — '+d.pages+' pages, '+d.chunks+' chunks');
+    input.disabled=false;btn.disabled=false;input.placeholder='Ask about your PDF...';input.focus();
+    add('Your PDF is ready! Ask me anything about it. 📚','bot');
+  }catch(e){setStatus('⚠️ '+esc(String(e)));}
+  file.value='';
+});
+
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const q=input.value.trim();if(!q)return;
+  add(esc(q),'user');input.value='';btn.disabled=true;
+  const wait=add('<div class="typing"><span></span><span></span><span></span></div>','bot');
+  try{
+    const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})});
+    const d=await r.json();
+    let html=fmt(d.answer);
+    if(d.pages&&d.pages.length){html+='<div class="pages">📌 Pages: '+d.pages.map(p=>'<span class="pg">'+p+'</span>').join('')+'</div>';}
+    wait.innerHTML=html;
+  }catch(err){wait.innerHTML='⚠️ Something went wrong. Please try again.';}
+  btn.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;
+});
+</script>
+</body>
+</html>
